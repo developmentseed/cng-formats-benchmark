@@ -1,0 +1,17 @@
+{
+  "layers": [{
+    "name": "*",
+    "schemaType": "Patch",
+    "fields": [
+      {"name": "_fuid", "type": "String"},
+      {"name": "_time", "type": "DateTime"},
+      {"name": "cycle_number", "type": "Integer"},
+      {"name": "pass_number", "type": "Integer"},
+      {"name": "wse", "type": "Real", "subType": "Float32"},
+      {"name": "slope", "type": "Real", "subType": "Float32"},
+      {"name": "reach_q", "type": "Integer"},
+      {"name": "partial_f", "type": "Integer"},
+      {"name": "crid", "type": "String"}
+    ]
+  }]
+}
