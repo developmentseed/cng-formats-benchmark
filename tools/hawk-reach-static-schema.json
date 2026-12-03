@@ -1,0 +1,19 @@
+{
+  "layers": [{
+    "name": "*",
+    "schemaType": "Patch",
+    "fields": [
+      {"name": "_fuid", "type": "String"},
+      {"name": "p_wse", "type": "Real", "subType": "Float32"},
+      {"name": "p_width", "type": "Real", "subType": "Float32"},
+      {"name": "p_length", "type": "Real", "subType": "Float32"},
+      {"name": "p_dist_out", "type": "Real", "subType": "Float32"},
+      {"name": "facc", "type": "Real", "subType": "Float32"},
+      {"name": "p_n_nodes", "type": "Integer"},
+      {"name": "n_rch_up", "type": "Integer"},
+      {"name": "n_rch_dn", "type": "Integer"},
+      {"name": "rch_id_up", "type": "String"},
+      {"name": "rch_id_dn", "type": "String"}
+    ]
+  }]
+}
