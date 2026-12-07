@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -72,3 +74,20 @@ def test_geometry_decode_keeps_shape_and_srid(tmp_path: Path) -> None:
     assert writer.srid == 4326
     assert decoded.column_names == ["_fuid", "geometry"]
     assert shapely.from_wkb(decoded["geometry"][0].as_py()).equals(geometry)
+
+
+def test_s3_profile_credentials_are_given_to_obstore(monkeypatch) -> None:
+    frozen = SimpleNamespace(access_key="test-id", secret_key="test-key", token=None)
+    credentials = SimpleNamespace(get_frozen_credentials=lambda: frozen)
+
+    def session(*, profile_name: str):
+        assert profile_name == "cnes-scw"
+        return SimpleNamespace(get_credentials=lambda: credentials)
+
+    monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(Session=session))
+    monkeypatch.setenv("AWS_PROFILE", "cnes-scw")
+    provider = stream_hawk_csv.s3_credential_provider("s3://bucket/key.csv")
+    assert provider is not None
+    assert provider()["access_key_id"] == "test-id"
+    assert provider()["secret_access_key"] == "test-key"
+    assert stream_hawk_csv.s3_credential_provider("file:///tmp/key.csv") is None

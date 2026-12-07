@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["geoparquet-io", "obstore", "rich", "shapely>=2"]
+# dependencies = ["boto3", "geoparquet-io", "obstore", "rich", "shapely>=2"]
 # ///
 """First pass: stream a HAWK CSV export to unsorted Parquet parts.
 
@@ -8,8 +8,9 @@ Based on Pete Gadomski's exploration script in cnes-hawk-swot PR #1.
 The second pass controls partitions, sort order, file sizes and row groups.
 
 The input is a local path or an object store URL (`s3://bucket/key.csv`),
-read as a stream of chunks with obstore. S3 credentials and endpoint come
-from the usual `AWS_*` environment variables. An input ending in `.zst` or
+read as a stream of chunks with obstore. An `AWS_PROFILE` is resolved with
+boto3 and passed to obstore; the endpoint comes from `AWS_ENDPOINT_URL`.
+An input ending in `.zst` or
 `.zstd` is decompressed on the fly. A read cut by a timeout or a dropped
 connection resumes where it stopped.
 
@@ -41,6 +42,7 @@ import argparse
 import csv
 import io
 import json
+import os
 import time
 import urllib.parse
 from collections.abc import Callable, Iterator
@@ -126,7 +128,8 @@ def convert(
     """
     if part_size < 1 or (max_rows is not None and max_rows < 1):
         raise ValueError("part_size and max_rows must be positive")
-    output.mkdir(parents=True)
+    if output.exists():
+        raise FileExistsError(output)
     from rich.console import Console
     from rich.progress import (
         BarColumn,
@@ -137,7 +140,6 @@ def convert(
         TransferSpeedColumn,
     )
 
-    writer = PartWriter(output)
     console = Console(stderr=True)
     with Progress(
         TextColumn("[bold]{task.description}"),
@@ -161,6 +163,8 @@ def convert(
                 )
 
         size, chunks = open_chunks(input, on_retry)
+        output.mkdir(parents=True)
+        writer = PartWriter(output)
         progress.update(task, total=size)
         stream = open_text(input, chunks, lambda n: progress.advance(task, n))
         rows = 0
@@ -286,10 +290,35 @@ def open_chunks(
 
     url = input if "://" in input else Path(input).resolve().as_uri()
     prefix, _, name = url.rpartition("/")
-    store = obstore.store.from_url(prefix)
+    provider = s3_credential_provider(url)
+    kwargs = {"credential_provider": provider} if provider is not None else {}
+    store = obstore.store.from_url(prefix, **kwargs)
     path = urllib.parse.unquote(name)
     meta = obstore.head(store, path)
     return meta["size"], resumable_chunks(store, path, meta, on_retry)
+
+
+def s3_credential_provider(url: str) -> Callable | None:
+    """Let boto3 resolve an AWS profile before handing credentials to obstore."""
+    profile = os.environ.get("AWS_PROFILE")
+    if not url.startswith(("s3://", "s3a://")) or not profile:
+        return None
+    import boto3
+
+    credentials = boto3.Session(profile_name=profile).get_credentials()
+    if credentials is None:
+        raise ValueError(f"No credentials found for AWS profile {profile!r}")
+
+    def provide() -> dict:
+        frozen = credentials.get_frozen_credentials()
+        return {
+            "access_key_id": frozen.access_key,
+            "secret_access_key": frozen.secret_key,
+            "token": frozen.token,
+            "expires_at": None,
+        }
+
+    return provide
 
 
 def resumable_chunks(
