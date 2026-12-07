@@ -8,7 +8,6 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-import shapely
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "stream_hawk_csv.py"
 SPEC = importlib.util.spec_from_file_location("stream_hawk_csv", SCRIPT)
@@ -64,6 +63,7 @@ def test_inference_keeps_fuid_as_text() -> None:
 
 
 def test_geometry_decode_keeps_shape_and_srid(tmp_path: Path) -> None:
+    shapely = pytest.importorskip("shapely")
     geometry = shapely.set_srid(shapely.Point(1, 2), 4326)
     hex_ewkb = shapely.to_wkb(geometry, include_srid=True, hex=True)
     source = pa.table({"_fuid": ["2"], "wkb_geometry": [hex_ewkb]})
