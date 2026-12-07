@@ -52,7 +52,6 @@ import pyarrow
 import pyarrow.compute
 import pyarrow.csv
 import pyarrow.parquet
-import shapely
 
 if TYPE_CHECKING:
     from obstore import GetOptions, ObjectMeta
@@ -224,6 +223,8 @@ class PartWriter:
 
     def decode(self, table: pyarrow.Table, geometry: str) -> pyarrow.Table:
         """Replace the hex EWKB column `geometry` with an ISO WKB `geometry` column."""
+        import shapely
+
         geometries = shapely.from_wkb(table[geometry].to_numpy(zero_copy_only=False))
         self.check_srid(geometries)
         wkb = shapely.to_wkb(geometries, flavor="iso", include_srid=False)
@@ -233,6 +234,8 @@ class PartWriter:
 
     def check_srid(self, geometries: numpy.ndarray) -> None:
         """Record the SRID of `geometries`, and fail if it is not the only one seen."""
+        import shapely
+
         present = geometries[~shapely.is_missing(geometries)]
         srids = set(numpy.unique(shapely.get_srid(present)).tolist()) - {0}
         if self.srid is not None:
