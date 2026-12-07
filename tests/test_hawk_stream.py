@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -64,6 +65,13 @@ def test_inference_keeps_fuid_as_text() -> None:
     assert tables[0].column("_fuid").to_pylist() == ["00123", "20001"]
 
 
+def test_small_block_waits_for_first_data_row() -> None:
+    long_fuid = "0" * 100
+    data = f"_fuid,wse\n{long_fuid},1.5\n2,2.5\n".encode()
+    tables = list(stream_hawk_csv.read_tables(pa.BufferReader(data), block_size=12))
+    assert pa.concat_tables(tables)["_fuid"].to_pylist() == [long_fuid, "2"]
+
+
 def test_geometry_decode_keeps_shape_and_srid(tmp_path: Path) -> None:
     shapely = pytest.importorskip("shapely")
     geometry = shapely.set_srid(shapely.Point(1, 2), 4326)
@@ -74,6 +82,35 @@ def test_geometry_decode_keeps_shape_and_srid(tmp_path: Path) -> None:
     assert writer.srid == 4326
     assert decoded.column_names == ["_fuid", "geometry"]
     assert shapely.from_wkb(decoded["geometry"][0].as_py()).equals(geometry)
+
+    output = stream_hawk_csv.PartWriter(tmp_path)
+    output.add(source, 1)
+    path = tmp_path / "part-00000.parquet"
+    geo = json.loads(pq.ParquetFile(path).metadata.metadata[b"geo"])
+    assert geo["version"] == "1.1.0"
+    assert geo["primary_column"] == "geometry"
+    assert geo["columns"]["geometry"]["geometry_types"] == ["Point"]
+    assert geo["columns"]["geometry"]["bbox"] == [1.0, 2.0, 1.0, 2.0]
+    assert pq.read_table(path)["geometry"].type == pa.binary()
+
+
+def test_projected_geometry_records_crs(tmp_path: Path) -> None:
+    shapely = pytest.importorskip("shapely")
+    pytest.importorskip("pyproj")
+    geometry = shapely.set_srid(shapely.Point(10, 20), 3857)
+    writer = stream_hawk_csv.PartWriter(tmp_path)
+    writer.add(
+        pa.table(
+            {
+                "_fuid": ["2"],
+                "wkb_geometry": [shapely.to_wkb(geometry, include_srid=True, hex=True)],
+            }
+        ),
+        1,
+    )
+    path = tmp_path / "part-00000.parquet"
+    geo = json.loads(pq.ParquetFile(path).metadata.metadata[b"geo"])
+    assert geo["columns"]["geometry"]["crs"]["id"]["code"] == 3857
 
 
 def test_s3_profile_credentials_are_given_to_obstore(monkeypatch) -> None:

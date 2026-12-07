@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["boto3", "geoparquet-io", "obstore", "rich", "shapely>=2"]
+# dependencies = ["boto3", "obstore", "pyarrow", "pyproj", "rich", "shapely>=2"]
 # ///
 """First pass: stream a HAWK CSV export to unsorted Parquet parts.
 
@@ -21,11 +21,10 @@ provide a JSON mapping of every column name to an Arrow type with --schema.
 Without it, column types are inferred from the first block; _fuid remains text.
 
 The geometry column is found by name (`geometry` or `wkb_geometry`), read as
-hex EWKB, and written as `geometry` with the CRS of its SRID. geoparquet-io
-has no streaming writer, so the output is a directory of GeoParquet files:
-rows are buffered until they take `--part-size-mb` in memory, then written
-by geoparquet-io as one file. A CSV without a geometry column is written as
-plain Parquet files.
+hex EWKB, and written as ISO WKB with GeoParquet metadata and the CRS of its
+SRID. The output is a directory of Parquet files: rows are buffered until
+they take `--part-size-mb` in memory, then written as one file. A CSV without
+a geometry column is written as plain Parquet files.
 
 Usage:
     uv run tools/stream_hawk_csv.py <input> <output-dir> --schema types.json
@@ -61,6 +60,16 @@ if TYPE_CHECKING:
     from obstore.store import ObjectStore
 
 GEOMETRY_COLUMNS = ("geometry", "wkb_geometry")
+GEOMETRY_TYPES = (
+    "Point",
+    "LineString",
+    "LineString",
+    "Polygon",
+    "MultiPoint",
+    "MultiLineString",
+    "MultiPolygon",
+    "GeometryCollection",
+)
 ZSTD_SUFFIXES = (".zst", ".zstd")
 BLOCK_SIZE = 64 << 20
 CHUNK_SIZE = 1 << 20
@@ -86,6 +95,12 @@ def main() -> None:
         default=DEFAULT_PART_SIZE_MB,
         help="in-memory size of the rows of one output file (default: %(default)s)",
     )
+    parser.add_argument(
+        "--block-size-mb",
+        type=int,
+        default=BLOCK_SIZE >> 20,
+        help="CSV read block size in MiB (default: %(default)s)",
+    )
     args = parser.parse_args()
     column_types = load_schema(args.schema) if args.schema else None
     convert(
@@ -95,6 +110,7 @@ def main() -> None:
         args.part_size_mb << 20,
         column_types=column_types,
         fuid_prefix=args.fuid_prefix,
+        block_size=args.block_size_mb << 20,
     )
 
 
@@ -120,14 +136,15 @@ def convert(
     *,
     column_types: dict[str, pyarrow.DataType] | None = None,
     fuid_prefix: str | None = None,
+    block_size: int = BLOCK_SIZE,
 ) -> None:
     """Stream the CSV `input` to Parquet files in the new directory `output`.
 
     Stops after `max_rows` rows if it is not `None`. A new file is started
     when the buffered rows take `part_size` bytes in memory.
     """
-    if part_size < 1 or (max_rows is not None and max_rows < 1):
-        raise ValueError("part_size and max_rows must be positive")
+    if part_size < 1 or block_size < 1 or (max_rows is not None and max_rows < 1):
+        raise ValueError("part_size, block_size and max_rows must be positive")
     if output.exists():
         raise FileExistsError(output)
     from rich.console import Console
@@ -168,7 +185,7 @@ def convert(
         progress.update(task, total=size)
         stream = open_text(input, chunks, lambda n: progress.advance(task, n))
         rows = 0
-        for table in read_tables(stream, column_types):
+        for table in read_tables(stream, column_types, block_size=block_size):
             if fuid_prefix is not None:
                 table = filter_fuid(table, fuid_prefix)
             if max_rows is not None:
@@ -191,7 +208,7 @@ class PartWriter:
     """Buffer tables and write them as numbered Parquet files in `directory`.
 
     If the tables have a geometry column, it is decoded from hex EWKB and the
-    files are GeoParquet written by geoparquet-io.
+    files have GeoParquet 1.1 metadata written with PyArrow.
     """
 
     def __init__(self, directory: Path) -> None:
@@ -199,6 +216,8 @@ class PartWriter:
         self.tables: list[pyarrow.Table] = []
         self.parts = 0
         self.srid: int | None = None
+        self.geometry_types: set[str] = set()
+        self.bounds: list[float] | None = None
 
     def add(self, table: pyarrow.Table, part_size: int) -> None:
         """Buffer `table`, and write the buffer once it takes `part_size` bytes."""
@@ -216,13 +235,30 @@ class PartWriter:
         table = pyarrow.concat_tables(self.tables)
         path = self.directory / f"part-{self.parts:05d}.parquet"
         if "geometry" in table.column_names:
-            from geoparquet_io import Table
+            column = {
+                "encoding": "WKB",
+                "geometry_types": sorted(self.geometry_types),
+            }
+            if self.bounds is not None:
+                column["bbox"] = self.bounds
+            if self.srid is None:
+                column["crs"] = None
+            elif self.srid != 4326:
+                from pyproj import CRS
 
-            crs = f"EPSG:{self.srid}" if self.srid else None
-            Table(table, geometry_column="geometry", crs=crs).write(path)
-        else:
-            pyarrow.parquet.write_table(table, path, compression="zstd")
+                column["crs"] = CRS.from_epsg(self.srid).to_json_dict()
+            geo = {
+                "version": "1.1.0",
+                "primary_column": "geometry",
+                "columns": {"geometry": column},
+            }
+            metadata = dict(table.schema.metadata or {})
+            metadata[b"geo"] = json.dumps(geo).encode("utf-8")
+            table = table.replace_schema_metadata(metadata)
+        pyarrow.parquet.write_table(table, path, compression="zstd")
         self.tables = []
+        self.geometry_types = set()
+        self.bounds = None
         self.parts += 1
 
     def decode(self, table: pyarrow.Table, geometry: str) -> pyarrow.Table:
@@ -231,6 +267,30 @@ class PartWriter:
 
         geometries = shapely.from_wkb(table[geometry].to_numpy(zero_copy_only=False))
         self.check_srid(geometries)
+        present = geometries[~shapely.is_missing(geometries)]
+        for type_id, has_z in zip(
+            shapely.get_type_id(present), shapely.has_z(present), strict=True
+        ):
+            name = GEOMETRY_TYPES[int(type_id)]
+            self.geometry_types.add(f"{name} Z" if has_z else name)
+        bounds = shapely.bounds(present)
+        finite = bounds[numpy.isfinite(bounds).all(axis=1)]
+        if len(finite):
+            current = [
+                float(numpy.min(finite[:, 0])),
+                float(numpy.min(finite[:, 1])),
+                float(numpy.max(finite[:, 2])),
+                float(numpy.max(finite[:, 3])),
+            ]
+            if self.bounds is None:
+                self.bounds = current
+            else:
+                self.bounds = [
+                    min(self.bounds[0], current[0]),
+                    min(self.bounds[1], current[1]),
+                    max(self.bounds[2], current[2]),
+                    max(self.bounds[3], current[3]),
+                ]
         wkb = shapely.to_wkb(geometries, flavor="iso", include_srid=False)
         return table.drop_columns([geometry]).append_column(
             "geometry", pyarrow.array(wkb, type=pyarrow.binary())
@@ -379,6 +439,8 @@ def open_text(
 def read_tables(
     stream: pyarrow.NativeFile,
     column_types: dict[str, pyarrow.DataType] | None = None,
+    *,
+    block_size: int = BLOCK_SIZE,
 ) -> Iterator[pyarrow.Table]:
     """Parse the CSV text of `stream` block by block.
 
@@ -387,8 +449,17 @@ def read_tables(
     """
     names = None
     options = None
-    for block in read_blocks(stream):
+    pending = b""
+    for block in read_blocks(stream, block_size):
         if names is None:
+            block = pending + block
+            if (
+                column_types is None
+                and block.count(b"\n") == 1
+                and block.endswith(b"\n")
+            ):
+                pending = block
+                continue
             if column_types is None:
                 names, options = infer_columns(block)
             else:
@@ -412,10 +483,12 @@ def read_tables(
         )
 
 
-def read_blocks(stream: pyarrow.NativeFile) -> Iterator[bytes]:
-    """Yield the bytes of `stream` in blocks of whole lines of about `BLOCK_SIZE`."""
+def read_blocks(
+    stream: pyarrow.NativeFile, block_size: int = BLOCK_SIZE
+) -> Iterator[bytes]:
+    """Yield the bytes of `stream` in blocks of whole lines near `block_size`."""
     rest = b""
-    while data := stream.read(BLOCK_SIZE):
+    while data := stream.read(block_size):
         block = rest + data
         end = block.rfind(b"\n") + 1
         rest = block[end:]
