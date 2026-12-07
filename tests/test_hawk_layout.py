@@ -44,6 +44,12 @@ def test_layout_counts_order_and_month(tmp_path: Path, monthly: bool) -> None:
         "ORDER BY _fuid, _time"
     ).fetchall()
     assert [row[2] for row in rows] == [1.0, 2.0, 3.0]
+    for file in output.rglob("*.parquet"):
+        keys = duckdb.sql(
+            f"SELECT _fuid, _time FROM read_parquet("
+            f"{layout_hawk_observations.sql_string(file)})"
+        ).fetchall()
+        assert keys == sorted(keys)
     if monthly:
         assert (output / "month=2024-01").is_dir()
         assert (output / "month=2024-02").is_dir()
