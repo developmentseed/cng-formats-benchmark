@@ -35,6 +35,7 @@ def layout(
     feature_limit: int = 50_000,
     row_group_rows: int = 20_000,
     scratch: Path | None = None,
+    covering_bbox: bool = False,
 ) -> None:
     """Sort first-pass geometry spatially, split, and verify row counts."""
     if feature_limit < 1 or row_group_rows < 1:
@@ -84,7 +85,7 @@ def layout(
         "--lco",
         "USE_PARQUET_GEO_TYPES=NO",
         "--lco",
-        "WRITE_COVERING_BBOX=NO",
+        f"WRITE_COVERING_BBOX={'YES' if covering_bbox else 'NO'}",
         "--lco",
         f"ROW_GROUP_SIZE={row_group_rows}",
     ]
@@ -108,6 +109,7 @@ def main() -> None:
     parser.add_argument("--feature-limit", type=int, default=50_000)
     parser.add_argument("--row-group-rows", type=int, default=20_000)
     parser.add_argument("--scratch", type=Path, help="temporary disk for GDAL sort")
+    parser.add_argument("--covering-bbox", action="store_true")
     args = parser.parse_args()
     layout(
         args.source,
@@ -115,6 +117,7 @@ def main() -> None:
         feature_limit=args.feature_limit,
         row_group_rows=args.row_group_rows,
         scratch=args.scratch,
+        covering_bbox=args.covering_bbox,
     )
 
 
