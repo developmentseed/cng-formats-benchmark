@@ -22,7 +22,6 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 LAKES = ROOT / "data/lake-static-full-1/static-final-bbox-rg20000"
 STREAMS = ROOT / "data/reach-full/static-final-rg2000-bbox"
@@ -55,9 +54,7 @@ def build(output: Path) -> None:
     project.setCrs(QgsCoordinateReferenceSystem("EPSG:4326"))
     project.setFilePathStorage(Qgis.FilePathType.Relative)
     project.viewSettings().setDefaultViewExtent(
-        QgsReferencedRectangle(
-            QgsRectangle(-12, 34, 33, 72), project.crs()
-        )
+        QgsReferencedRectangle(QgsRectangle(-12, 34, 33, 72), project.crs())
     )
 
     root = project.layerTreeRoot()
@@ -93,11 +90,10 @@ def build(output: Path) -> None:
         raise RuntimeError(f"Failed to write QGIS project: {output}")
     print(f"Wrote {output}")
     print(f"Lakes: {lakes.featureCount():,} polygons in {len(lake_files)} layer")
-    print(
-        "Streams: "
-        f"{sum(layer.featureCount() for layer in project.mapLayers().values() if layer != lakes):,} "
-        f"reach lines in {len(stream_files)} layers"
+    reach_count = sum(
+        layer.featureCount() for layer in project.mapLayers().values() if layer != lakes
     )
+    print(f"Streams: {reach_count:,} reach lines in {len(stream_files)} layers")
 
 
 if __name__ == "__main__":

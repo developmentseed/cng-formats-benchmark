@@ -3,6 +3,7 @@
 The tracked notebooks have no CNES data outputs. Executed copies go under
 ignored data/visual-notebooks/ for local inspection only.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,13 +23,18 @@ def render(name: str) -> Path:
         count += 1
         outputs = []
 
-        def capture(*objects):
+        def capture(*objects, outputs=outputs):
             for obj in objects:
                 svg = obj._repr_svg_() if hasattr(obj, "_repr_svg_") else None
                 if svg is None:
                     raise TypeError(f"Expected an SVG figure, got {type(obj).__name__}")
-                outputs.append({"output_type": "display_data", "data": {"image/svg+xml": svg},
-                                "metadata": {}})
+                outputs.append(
+                    {
+                        "output_type": "display_data",
+                        "data": {"image/svg+xml": svg},
+                        "metadata": {},
+                    }
+                )
 
         source = "".join(cell["source"])
         if count > 1:
@@ -39,7 +45,9 @@ def render(name: str) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / name
     target.write_text(json.dumps(notebook, indent=1) + "\n")
-    print(f"{target}: {sum(len(c.get('outputs', [])) for c in notebook['cells'])} figures")
+    print(
+        f"{target}: {sum(len(c.get('outputs', [])) for c in notebook['cells'])} figures"
+    )
     return target
 
 

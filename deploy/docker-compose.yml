@@ -44,7 +44,8 @@ x-gdal-env: &gdal-env
 
 services:
   minio:
-    image: minio/minio:latest
+    # Public mirror of the archived upstream images; Docker Hub and Quay no longer serve them.
+    image: ghcr.io/netvark/minio:RELEASE.2025-09-07T16-13-09Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin
@@ -62,7 +63,7 @@ services:
       retries: 20
 
   createbucket:
-    image: minio/mc:latest
+    image: ghcr.io/netvark/mc:RELEASE.2025-08-13T08-35-41Z
     depends_on:
       minio:
         condition: service_healthy

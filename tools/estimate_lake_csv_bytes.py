@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import os
 import random
+from concurrent.futures import ThreadPoolExecutor
 
 import obstore
 import obstore.store
-
 from stream_hawk_csv import s3_credential_provider
 
 
