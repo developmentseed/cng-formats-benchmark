@@ -1,0 +1,14 @@
+{
+  "_fuid": "string",
+  "wkb_geometry": "string",
+  "p_wse": "float32",
+  "p_width": "float32",
+  "p_length": "float32",
+  "p_dist_out": "float32",
+  "facc": "float32",
+  "p_n_nodes": "int32",
+  "n_rch_up": "int32",
+  "n_rch_dn": "int32",
+  "rch_id_up": "string",
+  "rch_id_dn": "string"
+}
