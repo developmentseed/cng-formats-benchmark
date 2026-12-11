@@ -37,10 +37,11 @@ def geometry_svg(geojson_rows, title, width=850, height=480):
     cx, cy = (left + right) / 2, (bottom + top) / 2
     paths = []
     for ring in lines:
-        coords = [
-            f"{width/2 + (p[0]-cx)*scale:.1f},{height/2 - (p[1]-cy)*scale:.1f}"
-            for p in ring
-        ]
+        coords = []
+        for point in ring:
+            x = width / 2 + (point[0] - cx) * scale
+            y = height / 2 - (point[1] - cy) * scale
+            coords.append(f"{x:.1f},{y:.1f}")
         paths.append(
             f'<polyline points="{" ".join(coords)}" fill="none" '
             'stroke="#127e91" stroke-width="1.5"/>'
@@ -52,7 +53,7 @@ def geometry_svg(geojson_rows, title, width=850, height=480):
         f'<text x="24" y="35" font-size="22" fill="#16324f">'
         f"{escape(title)}</text>"
         + "".join(paths)
-        + f'<text x="24" y="{height-15}" font-size="13" fill="#456">'
+        + f'<text x="24" y="{height - 15}" font-size="13" fill="#456">'
         f"{len(features)} features; lon {left:.2f} to {right:.2f}, "
         f"lat {bottom:.2f} to {top:.2f}"
         "</text></svg>"
@@ -76,9 +77,9 @@ def series_svg(rows, title, y_label, width=850, height=360):
     coords = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
     ticks = [(0, values[0][0]), (len(values) - 1, values[-1][0])]
     labels = "".join(
-        f'<text x="{xy[i][0]:.1f}" y="{height-27}" font-size="12" '
+        f'<text x="{xy[i][0]:.1f}" y="{height - 27}" font-size="12" '
         f'text-anchor="{"start" if i == 0 else "end"}" fill="#456">'
-        f'{escape(label[:16])}</text>'
+        f"{escape(label[:16])}</text>"
         for i, label in ticks
     )
     return (
