@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild and open the HAWK QGIS project from private Scaleway GeoParquet.
-# Pass new lake and reach S3 prefixes if the objects move.
+# Open the HAWK QGIS project from private Scaleway GeoParquet.
+# Pass --refresh to rebuild, or new lake and reach S3 prefixes if objects move.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,17 +12,25 @@ export AWS_DEFAULT_REGION=fr-par
 export AWS_S3_ENDPOINT=s3.fr-par.scw.cloud
 export AWS_VIRTUAL_HOSTING=FALSE
 export GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
-export PROJ_LIB="$qgis_app/Contents/Resources/qgis/proj"
+export PROJ_DATA="$qgis_app/Contents/Resources/qgis/proj"
+export PROJ_LIB="$PROJ_DATA"
 export QGIS_PREFIX_PATH="$qgis_app/Contents/MacOS"
 
-args=(--remote --output "$project")
-if [[ -n "${1:-}" ]]; then
-  args+=(--lake-prefix "$1")
-fi
-if [[ -n "${2:-}" ]]; then
-  args+=(--stream-prefix "$2")
+refresh=false
+if [[ "${1:-}" == "--refresh" ]]; then
+  refresh=true
+  shift
 fi
 
-QT_QPA_PLATFORM=offscreen "$qgis_app/Contents/MacOS/python" \
-  "$repo_root/tools/build_hawk_qgis_project.py" "${args[@]}"
+if [[ ! -f "$project" || "$refresh" == true || $# -gt 0 ]]; then
+  args=(--remote --output "$project")
+  if [[ -n "${1:-}" ]]; then
+    args+=(--lake-prefix "$1")
+  fi
+  if [[ -n "${2:-}" ]]; then
+    args+=(--stream-prefix "$2")
+  fi
+  QT_QPA_PLATFORM=offscreen "$qgis_app/Contents/MacOS/python" \
+    "$repo_root/tools/build_hawk_qgis_project.py" "${args[@]}"
+fi
 exec "$qgis_app/Contents/MacOS/QGIS" "$project"

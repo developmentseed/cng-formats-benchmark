@@ -38,6 +38,7 @@ REMOTE_STREAMS = (
     "s3://cnes-hawk-swot/benchmarks/2026-12-08/reach-pxd0-3f73ca0/static-rg2000-bbox/"
 )
 S3_ENDPOINT = "https://s3.fr-par.scw.cloud"
+ANNECY_VIEW = QgsRectangle(5.8, 45.7, 6.4, 46.2)
 
 
 def remote_parquet_files(prefix: str, profile: str) -> list[str]:
@@ -114,7 +115,9 @@ def build(
         Qgis.FilePathType.Absolute if remote else Qgis.FilePathType.Relative
     )
     project.viewSettings().setDefaultViewExtent(
-        QgsReferencedRectangle(QgsRectangle(-12, 34, 33, 72), project.crs())
+        QgsReferencedRectangle(
+            ANNECY_VIEW if remote else QgsRectangle(-12, 34, 33, 72), project.crs()
+        )
     )
 
     root = project.layerTreeRoot()
