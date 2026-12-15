@@ -1,0 +1,11 @@
+{
+  "_fuid": "string",
+  "_time": "timestamp[us]",
+  "cycle_number": "int32",
+  "pass_number": "int32",
+  "wse": "float32",
+  "slope": "float32",
+  "reach_q": "int32",
+  "partial_f": "int32",
+  "crid": "string"
+}

@@ -72,10 +72,11 @@ s3Source:
   caBundleKey: ca-bundle.pem
 
 # Disposable in-cluster MinIO. ON for local/CI, OFF for the lab (real S3).
+# Public mirror of the archived upstream images; Docker Hub and Quay no longer serve them.
 minio:
   enabled: true
-  image: minio/minio:latest
-  mcImage: minio/mc:latest
+  image: ghcr.io/netvark/minio:RELEASE.2025-09-07T16-13-09Z
+  mcImage: ghcr.io/netvark/mc:RELEASE.2025-08-13T08-35-41Z
   bucket: bench
   rootUser: minioadmin
   rootPassword: minioadmin

@@ -1,0 +1,9 @@
+{
+  "_fuid": "string",
+  "wkb_geometry": "string",
+  "reach_id": "string",
+  "p_ref_wse": "float32",
+  "p_ref_area": "float32",
+  "p_ds_t0": "float32",
+  "p_date_t0": "timestamp[us]"
+}
