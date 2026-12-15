@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/developmentseed/cng-formats-benchmark/compare/v0.9.0...v0.10.0) (2026-12-15)
+
+
+### Features
+
+* add HAWK streaming GeoParquet conversion and query trials ([#137](https://github.com/developmentseed/cng-formats-benchmark/issues/137)) ([1ac6362](https://github.com/developmentseed/cng-formats-benchmark/commit/1ac6362f959c008b5749c56f2ad638fc3031e363))
+
 ## [0.9.0](https://github.com/developmentseed/cng-formats-benchmark/compare/v0.8.0...v0.9.0) (2026-09-03)
 
 
